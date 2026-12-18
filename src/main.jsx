@@ -124,7 +124,7 @@ function Nav() {
           ))}
         </nav>
         <div className="menu-mobile-foot">
-          <a href={contact.whatsapp} target="_blank" rel="noreferrer" tabIndex={open ? 0 : -1}>WhatsApp ↗</a>
+          <a href={contact.instagram} target="_blank" rel="noreferrer" tabIndex={open ? 0 : -1}>Instagram ↗</a>
           <a href={contact.linkedin} target="_blank" rel="noreferrer" tabIndex={open ? 0 : -1}>LinkedIn ↗</a>
           <a href={contact.github} target="_blank" rel="noreferrer" tabIndex={open ? 0 : -1}>GitHub ↗</a>
         </div>
@@ -182,7 +182,7 @@ function Hero() {
       </p>
       <div className="hero-actions">
         <Magnetic><a className="btn btn-accent" href="#projetos" onClick={e => { e.preventDefault(); lenis?.scrollTo('#projetos', { duration: 1.4 }); }}>Ver projetos <Arrow /></a></Magnetic>
-        <Magnetic><a className="btn btn-ghost" href={contact.whatsapp} target="_blank" rel="noreferrer">WhatsApp <Arrow /></a></Magnetic>
+        <Magnetic><a className="btn btn-ghost" href={contact.instagram} target="_blank" rel="noreferrer">Instagram <Arrow /></a></Magnetic>
       </div>
       <div className="hero-scroll" aria-hidden="true"><span>Role</span><i /></div>
     </section>
@@ -248,15 +248,56 @@ function Expand() {
   return <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>;
 }
 
-// Visualizador de prints: setas, teclado, arrastar no celular e miniaturas.
+// Visualizador de prints: setas, teclado, arrastar no celular, miniaturas e zoom próprio
+// (clique/toque amplia no ponto, arrastar move, pinça e rodinha do mouse ajustam).
+// O gesto de pinça é tratado aqui para o navegador não ampliar a página inteira.
+const ZOOM_MAX = 5;
+const ZOOM_STEP = 2.5;
+
 function Lightbox({ project, start, onClose }) {
   const [i, setI] = useState(start);
+  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
   const shots = project.gallery;
   const total = shots.length;
-  const go = d => setI(v => (v + d + total) % total);
   const closeBtn = useRef();
   const strip = useRef();
-  const touch = useRef(null);
+  const imgRef = useRef();
+  const figRef = useRef();
+  const zRef = useRef(z);
+  zRef.current = z;
+  const pointers = useRef(new Map());
+  const gesture = useRef(null);
+
+  const reset = () => setZ({ s: 1, x: 0, y: 0 });
+  const go = d => { reset(); setI(v => (v + d + total) % total); };
+  const pick = k => { reset(); setI(k); };
+
+  // Mantém a imagem ampliada dentro dos limites (sem sobrar borda vazia).
+  const clamp = next => {
+    const el = imgRef.current;
+    const s = Math.min(ZOOM_MAX, Math.max(1, next.s));
+    if (!el || s === 1) return { s: 1, x: 0, y: 0 };
+    const mx = (el.offsetWidth * (s - 1)) / 2;
+    const my = (el.offsetHeight * (s - 1)) / 2;
+    return { s, x: Math.max(-mx, Math.min(mx, next.x)), y: Math.max(-my, Math.min(my, next.y)) };
+  };
+
+  // Amplia mantendo parado o ponto da tela (cx, cy) que está sob o dedo/mouse.
+  const zoomAt = (cx, cy, s, base = zRef.current) => {
+    const el = imgRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const ox = r.left + r.width / 2 - base.x;
+    const oy = r.top + r.height / 2 - base.y;
+    const px = (cx - ox - base.x) / base.s;
+    const py = (cy - oy - base.y) / base.s;
+    setZ(clamp({ s, x: cx - ox - s * px, y: cy - oy - s * py }));
+  };
+  const zoomCenter = s => {
+    const r = figRef.current.getBoundingClientRect();
+    zoomAt(r.left + r.width / 2, r.top + r.height / 2, s);
+  };
 
   useEffect(() => {
     lenis?.stop();
@@ -264,9 +305,12 @@ function Lightbox({ project, start, onClose }) {
     const last = document.activeElement;
     closeBtn.current?.focus();
     const key = e => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') { zRef.current.s > 1 ? reset() : onClose(); }
       if (e.key === 'ArrowRight') go(1);
       if (e.key === 'ArrowLeft') go(-1);
+      if (e.key === '+' || e.key === '=') zoomCenter(zRef.current.s * 1.5);
+      if (e.key === '-') zoomCenter(zRef.current.s / 1.5);
+      if (e.key === '0') reset();
     };
     window.addEventListener('keydown', key);
     return () => {
@@ -277,42 +321,123 @@ function Lightbox({ project, start, onClose }) {
     };
   }, []);
 
+  // Rodinha do mouse amplia (precisa de listener não passivo para impedir a rolagem).
+  useEffect(() => {
+    const fig = figRef.current;
+    const wheel = e => {
+      e.preventDefault();
+      const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
+      zoomAt(e.clientX, e.clientY, zRef.current.s * f);
+    };
+    fig.addEventListener('wheel', wheel, { passive: false });
+    return () => fig.removeEventListener('wheel', wheel);
+  }, [i]);
+
   useEffect(() => {
     strip.current?.children[i]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [i]);
 
+  const down = e => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = [...pointers.current.values()];
+    if (pts.length === 2) {
+      const [a, b] = pts;
+      gesture.current = { type: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), base: zRef.current };
+    } else if (pts.length === 1) {
+      gesture.current = { type: 'drag', x0: e.clientX, y0: e.clientY, base: zRef.current, moved: false };
+    }
+  };
+  const move = e => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (!g) return;
+    if (g.type === 'pinch' && pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, g.base.s * (d / g.d), g.base);
+      return;
+    }
+    if (g.type === 'drag') {
+      const dx = e.clientX - g.x0;
+      const dy = e.clientY - g.y0;
+      if (Math.abs(dx) + Math.abs(dy) > 6) g.moved = true;
+      if (g.base.s > 1 && g.moved) {
+        setDragging(true);
+        setZ(clamp({ s: g.base.s, x: g.base.x + dx, y: g.base.y + dy }));
+      }
+    }
+  };
+  const up = e => {
+    const g = gesture.current;
+    pointers.current.delete(e.pointerId);
+    setDragging(false);
+    if (!g) return;
+    if (g.type === 'pinch') {
+      if (pointers.current.size === 0) gesture.current = null;
+      return;
+    }
+    gesture.current = null;
+    const dx = e.clientX - g.x0;
+    if (!g.moved) {
+      // Toque/clique simples: amplia no ponto ou volta ao tamanho normal.
+      g.base.s > 1 ? reset() : zoomAt(e.clientX, e.clientY, ZOOM_STEP, g.base);
+    } else if (g.base.s === 1 && Math.abs(dx) > 50) {
+      go(dx < 0 ? 1 : -1); // arrastar sem zoom troca de print
+    }
+  };
+
   const shot = shots[i];
+  const zoomed = z.s > 1;
+  const full = `/img/g/${shot.name}-${shot.phone ? 900 : 1800}.webp`;
   return (
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label={`Prints do projeto ${project.name}`} style={{ '--tone': project.tone }}>
+    <div className={`lightbox ${zoomed ? 'is-zoomed' : ''}`} role="dialog" aria-modal="true" aria-label={`Prints do projeto ${project.name}`} style={{ '--tone': project.tone }} data-lenis-prevent>
       <button className="lightbox-backdrop" type="button" aria-label="Fechar" tabIndex={-1} onClick={onClose} />
       <header className="lightbox-head">
         <div>
           <small>{project.kind}</small>
           <h3>{project.name}</h3>
         </div>
+        <div className="lightbox-zoom" role="group" aria-label="Zoom">
+          <button type="button" onClick={() => zoomCenter(z.s / 1.5)} disabled={!zoomed} aria-label="Diminuir zoom">−</button>
+          <button type="button" className="lightbox-zoom-value" onClick={reset} aria-label="Tamanho normal">{Math.round(z.s * 100)}%</button>
+          <button type="button" onClick={() => zoomCenter(z.s * 1.5)} disabled={z.s >= ZOOM_MAX} aria-label="Aumentar zoom">+</button>
+        </div>
         <span className="lightbox-count">{String(i + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</span>
         <button ref={closeBtn} type="button" className="lightbox-close" onClick={onClose} aria-label="Fechar galeria">×</button>
       </header>
-      <div
-        className="lightbox-stage"
-        onTouchStart={e => { touch.current = e.touches[0].clientX; }}
-        onTouchEnd={e => {
-          if (touch.current == null) return;
-          const dx = e.changedTouches[0].clientX - touch.current;
-          if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-          touch.current = null;
-        }}
-      >
+      <div className="lightbox-stage">
         <button type="button" className="lightbox-nav prev" onClick={() => go(-1)} aria-label="Print anterior">‹</button>
-        <figure key={shot.name} className={`lightbox-figure ${shot.phone ? 'is-phone' : ''}`}>
-          <img {...shotImg(shot)} sizes={shot.phone ? '(max-width: 760px) 80vw, 420px' : '(max-width: 900px) 96vw, 80vw'} alt={shot.caption} />
+        <figure
+          key={shot.name}
+          ref={figRef}
+          className={`lightbox-figure ${shot.phone ? 'is-phone' : ''}`}
+          data-cursor={zoomed ? 'Arrastar' : 'Ampliar'}
+        >
+          <img
+            ref={imgRef}
+            {...(zoomed ? { src: full } : shotImg(shot))}
+            sizes={shot.phone ? '(max-width: 760px) 80vw, 420px' : '(max-width: 900px) 96vw, 80vw'}
+            alt={shot.caption}
+            draggable={false}
+            className={dragging ? 'is-dragging' : ''}
+            style={{ transform: `translate3d(${z.x}px, ${z.y}px, 0) scale(${z.s})` }}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+          />
         </figure>
         <button type="button" className="lightbox-nav next" onClick={() => go(1)} aria-label="Próximo print">›</button>
       </div>
-      <p className="lightbox-caption">{shot.caption}{project.note && <small> {project.note}</small>}</p>
+      <p className="lightbox-caption">
+        {shot.caption}{project.note && <small> {project.note}</small>}
+        <small className="lightbox-tip">{zoomed ? 'Arraste para mover · toque de novo para voltar' : 'Toque ou clique no print para ampliar'}</small>
+      </p>
       <div className="lightbox-strip" ref={strip}>
         {shots.map((s, k) => (
-          <button key={s.name} type="button" className={`${k === i ? 'is-active' : ''} ${s.phone ? 'is-phone' : ''}`} onClick={() => setI(k)} aria-label={`Ver print ${k + 1}: ${s.caption}`} aria-current={k === i}>
+          <button key={s.name} type="button" className={`${k === i ? 'is-active' : ''} ${s.phone ? 'is-phone' : ''}`} onClick={() => pick(k)} aria-label={`Ver print ${k + 1}: ${s.caption}`} aria-current={k === i}>
             <img src={`/img/g/${s.name}-${s.phone ? 480 : 1000}.webp`} alt="" loading="lazy" decoding="async" />
           </button>
         ))}
@@ -484,7 +609,7 @@ function Contact() {
         <div className="contact-actions">
           <Magnetic><a className="btn btn-dark btn-xl" href={`mailto:${contact.email}`}>{contact.email} <Arrow /></a></Magnetic>
           <button className="btn btn-outline-dark" type="button" onClick={copy}>{copied ? 'Copiado ✓' : 'Copiar e-mail'}</button>
-          <Magnetic><a className="btn btn-outline-dark" href={contact.whatsapp} target="_blank" rel="noreferrer">WhatsApp <Arrow /></a></Magnetic>
+          <Magnetic><a className="btn btn-outline-dark" href={contact.instagram} target="_blank" rel="noreferrer">Instagram <Arrow /></a></Magnetic>
         </div>
       </div>
       <div className="footer-bottom">
