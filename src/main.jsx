@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { contact, projects, skills, education, languages, marquee } from './data.js';
+import { contact, projects, featured, others, skills, education, languages, marquee } from './data.js';
 import './styles.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -16,6 +16,8 @@ const img = (name, widths) => ({
   src: `/img/${name}-${widths[widths.length - 1]}.webp`,
   srcSet: widths.map(w => `/img/${name}-${w}.webp ${w}w`).join(', '),
 });
+// Imagem da galeria (gerada por npm run images em /img/g).
+const shotImg = s => img(`g/${s.name}`, s.phone ? [480, 900] : [1000, 1800]);
 
 // Quebra o texto em caracteres mascarados para a animação de entrada.
 function Split({ text, className = '' }) {
@@ -163,7 +165,7 @@ function Hero() {
   return (
     <section className="hero" id="top" onPointerMove={tilt}>
       <div className="hero-meta">
-        <span className="status"><i /> Disponível para estágio e júnior</span>
+        <span className="status"><i /> Disponível para novas oportunidades</span>
         <span>Brasília, DF — <Clock /></span>
       </div>
       <h1 className="hero-title">
@@ -176,7 +178,7 @@ function Hero() {
       </div>
       <img className="hero-avatar" ref={avatar} {...img('markos-avatar', [360, 720])} sizes="180px" alt="" aria-hidden="true" />
       <p className="hero-lead">
-        Construo produtos digitais com código, design e <em>IA generativa</em> — do primeiro rascunho ao deploy.
+        Engenheiro de software formado pela <strong>UNICEPLAC</strong>. Construo produtos digitais com código, design e <em>IA generativa</em> — do primeiro rascunho ao deploy.
       </p>
       <div className="hero-actions">
         <Magnetic><a className="btn btn-accent" href="#projetos" onClick={e => { e.preventDefault(); lenis?.scrollTo('#projetos', { duration: 1.4 }); }}>Ver projetos <Arrow /></a></Magnetic>
@@ -203,8 +205,8 @@ function Marquee() {
 }
 
 function About() {
-  const statement = 'Sou estudante do 8º semestre de Engenharia de Software e uno código, design e IA para transformar ideias em sites, apps e sistemas que funcionam — e que as pessoas gostam de usar.';
-  const stats = [[8, 'º', 'semestre de Engenharia de Software'], [5, '+', 'projetos publicados no GitHub'], [2026, '', 'ano de conclusão da graduação']];
+  const statement = 'Sou engenheiro de software, formado pela UNICEPLAC em dezembro de 2026. Uno código, design e IA para transformar ideias em sites, apps, bots e jogos que funcionam — e que as pessoas gostam de usar.';
+  const stats = [[2026, '', 'formado em Engenharia de Software'], [projects.length, '', 'projetos no portfólio'], [featured.length, '', 'produtos no ar, em uso de verdade']];
   return (
     <section className="about" id="sobre">
       <div className="section-label"><span>01</span> Sobre</div>
@@ -238,79 +240,173 @@ function About() {
   );
 }
 
-function FlowyArt() {
-  const cols = [['A fazer', 3], ['Fazendo', 2], ['Feito', 3]];
+function Lock() {
+  return <svg className="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+}
+
+function Expand() {
+  return <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>;
+}
+
+// Visualizador de prints: setas, teclado, arrastar no celular e miniaturas.
+function Lightbox({ project, start, onClose }) {
+  const [i, setI] = useState(start);
+  const shots = project.gallery;
+  const total = shots.length;
+  const go = d => setI(v => (v + d + total) % total);
+  const closeBtn = useRef();
+  const strip = useRef();
+  const touch = useRef(null);
+
+  useEffect(() => {
+    lenis?.stop();
+    document.documentElement.classList.add('lightbox-open');
+    const last = document.activeElement;
+    closeBtn.current?.focus();
+    const key = e => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'ArrowRight') go(1);
+      if (e.key === 'ArrowLeft') go(-1);
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('keydown', key);
+      document.documentElement.classList.remove('lightbox-open');
+      lenis?.start();
+      last?.focus?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    strip.current?.children[i]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [i]);
+
+  const shot = shots[i];
   return (
-    <div className="flowy-art" aria-label="Ilustração da interface Kanban do Flowy" role="img">
-      <div className="flowy-top">
-        <img src="/img/flowy-logo-160.webp" alt="" />
-        <b>Flowy</b>
-        <span className="flowy-search">Buscar tarefas…</span>
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={`Prints do projeto ${project.name}`} style={{ '--tone': project.tone }}>
+      <button className="lightbox-backdrop" type="button" aria-label="Fechar" tabIndex={-1} onClick={onClose} />
+      <header className="lightbox-head">
+        <div>
+          <small>{project.kind}</small>
+          <h3>{project.name}</h3>
+        </div>
+        <span className="lightbox-count">{String(i + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</span>
+        <button ref={closeBtn} type="button" className="lightbox-close" onClick={onClose} aria-label="Fechar galeria">×</button>
+      </header>
+      <div
+        className="lightbox-stage"
+        onTouchStart={e => { touch.current = e.touches[0].clientX; }}
+        onTouchEnd={e => {
+          if (touch.current == null) return;
+          const dx = e.changedTouches[0].clientX - touch.current;
+          if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+          touch.current = null;
+        }}
+      >
+        <button type="button" className="lightbox-nav prev" onClick={() => go(-1)} aria-label="Print anterior">‹</button>
+        <figure key={shot.name} className={`lightbox-figure ${shot.phone ? 'is-phone' : ''}`}>
+          <img {...shotImg(shot)} sizes={shot.phone ? '(max-width: 760px) 80vw, 420px' : '(max-width: 900px) 96vw, 80vw'} alt={shot.caption} />
+        </figure>
+        <button type="button" className="lightbox-nav next" onClick={() => go(1)} aria-label="Próximo print">›</button>
       </div>
-      <div className="flowy-board">
-        {cols.map(([title, n], c) => (
-          <div className="flowy-col" key={title}>
-            <small>{title} <i>{n}</i></small>
-            {Array.from({ length: n }, (_, i) => (
-              <div className="flowy-card" key={i} style={{ '--d': `${(c * 3 + i) * 0.4}s` }}>
-                <span style={{ width: `${55 + ((c + i * 7) % 4) * 10}%` }} />
-                <span style={{ width: `${30 + ((c * 3 + i) % 3) * 15}%` }} />
-                <em className={`tag tag-${(c + i) % 3}`} />
-              </div>
-            ))}
-          </div>
+      <p className="lightbox-caption">{shot.caption}{project.note && <small> {project.note}</small>}</p>
+      <div className="lightbox-strip" ref={strip}>
+        {shots.map((s, k) => (
+          <button key={s.name} type="button" className={`${k === i ? 'is-active' : ''} ${s.phone ? 'is-phone' : ''}`} onClick={() => setI(k)} aria-label={`Ver print ${k + 1}: ${s.caption}`} aria-current={k === i}>
+            <img src={`/img/g/${s.name}-${s.phone ? 480 : 1000}.webp`} alt="" loading="lazy" decoding="async" />
+          </button>
         ))}
       </div>
     </div>
   );
 }
 
+function ProjectMedia({ p, open }) {
+  const [first, second] = p.gallery;
+  const label = `Ver os ${p.gallery.length} prints de ${p.name}`;
+  if (p.device === 'phone') {
+    return (
+      <button type="button" className="project-media is-phones" onClick={() => open(0)} data-cursor="Ver prints" aria-label={label}>
+        <div className="phone phone-back">
+          <div className="phone-view"><img {...shotImg(second)} sizes="300px" loading="lazy" decoding="async" alt="" /></div>
+        </div>
+        <div className="phone">
+          <div className="phone-view"><img {...shotImg(first)} sizes="320px" loading="lazy" decoding="async" alt={first.caption} /></div>
+        </div>
+        <span className="media-badge"><Expand /> {p.gallery.length} prints</span>
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="project-media" onClick={() => open(0)} data-cursor="Ver prints" aria-label={label}>
+      <div className="browser">
+        <div className="browser-bar"><i /><i /><i /><span>{p.domain || `${p.id}.markoswcs.dev`}</span></div>
+        <div className="browser-view">
+          <img {...shotImg(first)} sizes="(max-width: 900px) 92vw, 55vw" loading="lazy" decoding="async" alt={first.caption} />
+        </div>
+      </div>
+      <span className="media-badge"><Expand /> {p.gallery.length} prints</span>
+    </button>
+  );
+}
+
 function Projects() {
+  const [viewer, setViewer] = useState(null);
   return (
     <section className="projects" id="projetos">
       <div className="projects-head">
         <div className="section-label"><span>02</span> Projetos selecionados</div>
         <h2 className="big-title"><Split text="Trabalhos" /> <em>recentes</em></h2>
+        <p className="projects-hint">Clique em um projeto para ver as telas do sistema funcionando.</p>
       </div>
       <div className="project-stack">
-        {projects.map((p, i) => (
+        {featured.map((p, i) => (
           <article className="project" key={p.id} style={{ '--tone': p.tone, '--i': i }}>
             <div className="project-inner">
               <div className="project-info">
                 <div className="project-index">
                   <span>{String(i + 1).padStart(2, '0')}</span>
-                  <span>/ {String(projects.length).padStart(2, '0')}</span>
+                  <span>/ {String(featured.length).padStart(2, '0')}</span>
+                  {p.private && <span className="private-tag"><Lock /> Repositório privado</span>}
                 </div>
                 <small className="project-kind">{p.kind} · {p.year}</small>
                 <h3>{p.name}</h3>
                 <p>{p.summary}</p>
+                {p.highlights && <ul className="highlights">{p.highlights.map(h => <li key={h}>{h}</li>)}</ul>}
                 <ul className="chips">{p.stack.map(s => <li key={s}>{s}</li>)}</ul>
-                <Magnetic strength={0.2}>
-                  <a className="btn btn-light" href={p.url} target="_blank" rel="noreferrer">Ver no GitHub <Arrow /></a>
-                </Magnetic>
+                <div className="project-actions">
+                  <Magnetic strength={0.2}>
+                    <button type="button" className="btn btn-light" onClick={() => setViewer({ p, start: 0 })}>Ver prints <Expand /></button>
+                  </Magnetic>
+                  {p.live && <a className="btn btn-ghost" href={p.live} target="_blank" rel="noreferrer">{p.liveLabel || 'Abrir app'} <Arrow /></a>}
+                  {p.url && <a className="btn btn-ghost" href={p.url} target="_blank" rel="noreferrer">GitHub <Arrow /></a>}
+                </div>
               </div>
-              <a className={`project-media ${p.device === 'tall' ? 'is-tall' : ''}`} href={p.url} target="_blank" rel="noreferrer" data-cursor="Abrir" aria-label={`Abrir ${p.name} no GitHub`}>
-                {p.device === 'phone' ? (
-                  <div className="phone">
-                    <div className="phone-view">
-                      <img {...img(p.image, p.widths)} sizes="320px" loading="lazy" decoding="async" alt={`Tela real do app ${p.name}`} />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="browser">
-                    <div className="browser-bar"><i /><i /><i /><span>{p.id}.markoswcs.dev</span></div>
-                    <div className="browser-view">
-                      {p.image
-                        ? <img {...img(p.image, p.widths)} sizes="(max-width: 900px) 92vw, 55vw" loading="lazy" decoding="async" alt={`Tela real do projeto ${p.name}`} />
-                        : <FlowyArt />}
-                    </div>
-                  </div>
-                )}
-              </a>
+              <ProjectMedia p={p} open={start => setViewer({ p, start })} />
             </div>
           </article>
         ))}
       </div>
+
+      <div className="others">
+        <div className="others-head">
+          <h3>Outros <em>trabalhos</em></h3>
+          <small>{String(others.length).padStart(2, '0')} projetos</small>
+        </div>
+        <div className="others-grid">
+          {others.map(p => (
+            <a className="other" key={p.id} href={p.live || p.url} target="_blank" rel="noreferrer" style={{ '--tone': p.tone }} data-cursor={p.live ? 'Abrir' : 'GitHub'}>
+              <div className="other-media">
+                <img {...img(p.image, p.widths)} sizes="(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 23vw" loading="lazy" decoding="async" alt={`Tela do projeto ${p.name}`} />
+              </div>
+              <small>{p.kind} · {p.year}</small>
+              <h4>{p.name} <Arrow /></h4>
+              <p>{p.summary}</p>
+            </a>
+          ))}
+        </div>
+      </div>
+      {viewer && <Lightbox project={viewer.p} start={viewer.start} onClose={() => setViewer(null)} />}
     </section>
   );
 }
@@ -362,7 +458,7 @@ function Education() {
           <li key={e.title}>
             <span className="timeline-dot" />
             <small>{e.period}</small>
-            <h3>{e.title}</h3>
+            <h3>{e.title}{e.done && <span className="done-badge">Concluído</span>}</h3>
             <p>{e.place}</p>
           </li>
         ))}
@@ -481,7 +577,7 @@ function useAnimations(root) {
       const cards = gsap.utils.toArray('.project');
       cards.forEach(card => {
         gsap.from(card.querySelectorAll('.project-info > *'), { y: 40, opacity: 0, duration: 1, stagger: 0.06, ease: 'expo.out', scrollTrigger: { trigger: card, start: 'top 70%' } });
-        gsap.fromTo(card.querySelector('.browser-view img, .phone-view img, .flowy-art'), { scale: 1.15 }, { scale: 1, ease: 'none', scrollTrigger: { trigger: card, start: 'top bottom', end: 'top 20%', scrub: true } });
+        gsap.fromTo(card.querySelectorAll('.browser-view img, .phone-view img'), { scale: 1.15 }, { scale: 1, ease: 'none', scrollTrigger: { trigger: card, start: 'top bottom', end: 'top 20%', scrub: true } });
       });
       // O empilhamento só existe no desktop, onde os cards são sticky.
       gsap.matchMedia().add('(min-width: 901px)', () => {
@@ -493,6 +589,8 @@ function useAnimations(root) {
           });
         });
       });
+
+      gsap.from('.other', { y: 60, opacity: 0, duration: 1, stagger: 0.08, ease: 'expo.out', scrollTrigger: { trigger: '.others-grid', start: 'top 85%' } });
 
       gsap.from('.bento-card', { y: 80, opacity: 0, duration: 1.1, stagger: 0.08, ease: 'expo.out', scrollTrigger: { trigger: '.bento', start: 'top 80%' } });
       gsap.fromTo('.bento-ai img', { rotate: -12, scale: 0.85 }, { rotate: 6, scale: 1.05, ease: 'none', scrollTrigger: { trigger: '.bento-ai', start: 'top bottom', end: 'bottom top', scrub: true } });

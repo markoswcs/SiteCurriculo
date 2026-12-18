@@ -7,7 +7,8 @@ Site pessoal de **Markos Winycius**, engenheiro de software, com projetos, compe
 ## Destaques
 
 - Preloader, cursor customizado, botões magnéticos e revelações de texto com GSAP + ScrollTrigger e rolagem suave com Lenis.
-- Cards de projeto empilhados em molduras de navegador, com parallax e inclinação 3D.
+- Cards de projeto empilhados em molduras de navegador e celular, com parallax e inclinação 3D.
+- Galeria de prints por projeto (setas, teclado, arrastar no celular e miniaturas); projetos privados mostram as telas sem link de repositório.
 - Imagens em WebP responsivo (srcset), com originais em `design/originais`.
 - Seções de criatividade, competências, formação e contato.
 - Layout responsivo para desktop e dispositivos móveis.
@@ -52,7 +53,7 @@ Feito por Markos Winycius.
 
 ## Imagens
 
-Os originais ficam em `design/originais/` (fora do build). Para regenerar as versões WebP otimizadas em `public/img/`:
+Os originais ficam em `design/originais/` (fora do build); os prints das galerias ficam em `design/originais/galeria/` e viram `public/img/g/`. Para regenerar as versões WebP otimizadas em `public/img/`:
 
 ```bash
 npm run images
