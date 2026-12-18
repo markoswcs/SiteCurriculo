@@ -12,7 +12,6 @@ const jobs = [
   { file: 'creative-brain.png', name: 'cerebro', widths: [600, 1100] },
   { file: 'real-sfl-farm.png', name: 'sfl-pro', widths: [400, 780] },
   { file: 'real-danilo.png', name: 'danilo', widths: [800, 1440] },
-  { file: 'real-zenfit.png', name: 'zenfit', widths: [800, 1440] },
   { file: 'real-dopashop.png', name: 'dopashop', widths: [800, 1440] },
   { file: 'project-notion.png', name: 'notion', widths: [700, 1300] },
   { file: 'project-gabriella.png', name: 'gabriella', widths: [700, 1200], extract: { left: 40, top: 180, width: 380, height: 540 }, pad: true },

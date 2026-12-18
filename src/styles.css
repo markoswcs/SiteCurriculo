@@ -41,8 +41,8 @@ em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spa
 
 /* ---------- utilitários ---------- */
 .split { display: inline-block; }
-.split-word { display: inline-block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; white-space: nowrap; }
-.split-word + .split-word { margin-left: .22em; }
+.split-word { display: inline-block; overflow: hidden; padding: 0 .08em .08em; margin: 0 -.08em -.08em; white-space: nowrap; }
+.split-word + .split-word { margin-left: .06em; }
 .char { display: inline-block; will-change: transform; }
 
 .arrow { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .5s var(--ease); flex: none; }
